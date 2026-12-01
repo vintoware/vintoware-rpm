@@ -2,11 +2,11 @@
 # The upstream values below are rewritten by scripts/check-update.py from
 # https://tux.superwhisper.com/stable.json -- edit by hand only for packaging fixes
 # (and bump Release when you do).
-%global sw_version 1.3.1
-%global url_x86_64 https://tux.superwhisper.com/x86_64/v1.3.1/superwhisper-omarchy-x86_64-1.3.1.tar.zst
-%global sha256_x86_64 464a732ca6c928d3f2b8bb94687176a75ca2b09c186333d34d94d051ccb5f0e4
-%global url_aarch64 https://tux.superwhisper.com/aarch64/v1.3.1/superwhisper-omarchy-aarch64-1.3.1.tar.zst
-%global sha256_aarch64 a440c85ea31bdb0c3c3b3de971a042402cc698efa27c54dc573c9553fd28f06f
+%global sw_version 1.4.0
+%global url_x86_64 https://tux.superwhisper.com/x86_64/v1.4.0/superwhisper-omarchy-x86_64-1.4.0.tar.zst
+%global sha256_x86_64 1cf530207117def9aa6867aef6f86f56bfe78237fc0aeaa6f0f7e03e1c65d84c
+%global url_aarch64 https://tux.superwhisper.com/aarch64/v1.4.0/superwhisper-omarchy-aarch64-1.4.0.tar.zst
+%global sha256_aarch64 7592c80a241ee77eb61f2387f3c868dd264db63ebd571d75d031bcd7c0a44f56
 
 %global appdir %{_libdir}/superwhisper
 %global gnome_uuid superwhisper@superwhisper.com
@@ -24,7 +24,7 @@
 
 Name:           superwhisper
 Version:        %{sw_version}
-Release:        2
+Release:        1
 Summary:        Fast local and cloud dictation (unofficial repackage)
 License:        LicenseRef-Proprietary
 URL:            https://superwhisper.com
@@ -177,6 +177,10 @@ fi
 %{_datadir}/fcitx5/addon/superwhisper.conf
 
 %changelog
+* Tue Dec 01 2026 vintoware-rpm bot <noreply@github.com> - 1.4.0-1
+- Update to 1.4.0
+- Release notes: https://github.com/superultrainc/superwhisper-linux-releases/releases/tag/v1.4.0
+
 * Fri Nov 20 2026 vintoware-rpm bot <noreply@github.com> - 1.3.1-2
 - Start the user service in running graphical sessions on install and upgrade
 
