@@ -2,8 +2,8 @@
 # The upstream values below are rewritten by ./update from the latest GitHub release
 # after it verifies the Sigstore-signed checksums.txt -- edit by hand only for
 # packaging fixes (and bump Release when you do).
-%global src_sha256 5b6b88d700ffd053861c420d90a74aed4a8f790f296012880dee9d10a2f77d06
-%global commit 4b2e077ae209d698e7c1cf28d811d5bdfc67b5fc
+%global src_sha256 6f64c954414d7706967065e87bc5652b026ae2ddafbade0959fd8e0524628e56
+%global commit a90a2766bb74bfe63403eb816dd1b61942759e7f
 
 %global goipath github.com/nicholas-fedor/clankerwatch
 %global bus_name com.nickfedor.ClankerWatch1
@@ -18,7 +18,7 @@
 %global debug_package %{nil}
 
 Name:           clankerwatch
-Version:        0.1.4
+Version:        0.1.5
 Release:        1
 Summary:        Claude Code usage monitor in the KDE Plasma panel
 License:        AGPL-3.0-or-later
@@ -105,6 +105,10 @@ go test -count=1 -skip '^(TestApplyReportsAFailedRestore|TestApplyReportsFileErr
 %{_datadir}/plasma/plasmoids/%{applet_id}
 
 %changelog
+* Wed Dec 09 2026 vintoware-rpm bot <noreply@github.com> - 0.1.5-1
+- Update to 0.1.5
+- Release notes: https://github.com/nicholas-fedor/clankerwatch/releases/tag/v0.1.5
+
 * Mon Nov 23 2026 vintoware-rpm bot <noreply@github.com> - 0.1.4-1
 - Initial package of clankerwatch 0.1.4
 - Release notes: https://github.com/nicholas-fedor/clankerwatch/releases/tag/v0.1.4
