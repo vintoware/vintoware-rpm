@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Bump reims-vgpu.spec to upstream's latest GitHub release.
+
+Package update hook: run from any directory; paths default to this package's
+directory. The repository workflow runs every packages/*/update.
+
+Upstream publishes a nightly release every day (a pre-release, tagged
+nightly-<version>) and a weekly one (tagged <version>), which GitHub's "latest
+release" names. Only the latest release is taken, never a pre-release. A
+version is the commit's committer date in UTC and its first 7 hex digits,
+2026-12-07.abc5591 (upstream's .github/release.sh version); the RPM Version is
+the date, 2026.12.07.
+
+Upstream signs neither its commits nor its release files, so there is no
+signature to check. When the latest release's date is newer than the spec's,
+this hook requires:
+
+- the release to be published (not a draft or a pre-release) by upstream's
+  release workflow (github-actions[bot]);
+- its tag to resolve to a commit whose hash starts with the tag's 7 digits
+  and whose committer date in UTC is the tag's date, so the tag names its
+  commit as upstream's release script derives it;
+- the commit to be on upstream's default branch (the workflow releases only
+  master's head);
+
+and only then rewrites the spec (Version, commit, upstream_version, Release
+reset to 1, a new %changelog entry). The build fetches that exact commit and
+checks it again.
+
+Uses $GITHUB_TOKEN / $GH_TOKEN for the API when set. Exits non-zero on any
+check failure, leaving the spec untouched.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+import urllib.request
+
+REPO = "steelbrain/reims-vgpu"
+API = f"https://api.github.com/repos/{REPO}"
+RELEASE_AUTHOR = "github-actions[bot]"
+USER_AGENT = "vintoware-rpm-update-check"
+CHANGELOG_AUTHOR = "vintoware-rpm bot <noreply@github.com>"
+HERE = os.path.dirname(os.path.abspath(__file__))
+TAG_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})\.([0-9a-f]{7})")
+
+
+def api(path=""):
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(f"{API}/{path}".rstrip("/"), headers=headers)
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return json.loads(response.read())
+
+
+def parse_version(version):
+    match = TAG_RE.fullmatch(version)
+    if not match:
+        raise SystemExit(f"unexpected version format: {version!r}")
+    year, month, day, short = match.groups()
+    datetime.date(int(year), int(month), int(day))  # rejects an impossible date
+    return (year, month, day), short
+
+
+def spec_field(spec, pattern, what):
+    match = re.search(pattern, spec, re.M)
+    if not match:
+        raise SystemExit(f"spec has no {what}")
+    return match.group(1)
+
+
+def set_global(spec, name, value):
+    new, count = re.subn(rf"^(%global {name} )\S+$", lambda m: m.group(1) + value, spec, count=1, flags=re.M)
+    if count != 1:
+        raise SystemExit(f"spec has no %global {name}")
+    return new
+
+
+def tag_commit(tag):
+    ref = api(f"git/ref/tags/{tag}")["object"]
+    # Annotated tags point at a tag object; follow it to the commit.
+    for _ in range(4):
+        if ref["type"] == "commit":
+            break
+        if ref["type"] != "tag":
+            raise SystemExit(f"tag {tag} points at a {ref['type']}")
+        ref = api(f"git/tags/{ref['sha']}")["object"]
+    sha = ref["sha"]
+    if ref["type"] != "commit" or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise SystemExit(f"cannot resolve tag {tag} to a commit")
+    return sha
+
+
+def verify_release(release):
+    tag = release["tag_name"]
+    if release.get("draft") or release.get("prerelease"):
+        raise SystemExit(f"release {tag} is a draft or a pre-release")
+    author = (release.get("author") or {}).get("login")
+    if author != RELEASE_AUTHOR:
+        raise SystemExit(f"release {tag} was published by {author!r}, not {RELEASE_AUTHOR}")
+    print(f"release {tag}: published by {author}", flush=True)
+
+    (year, month, day), short = parse_version(tag)
+    sha = tag_commit(tag)
+    if not sha.startswith(short):
+        raise SystemExit(f"tag {tag} points at commit {sha}, not {short}…")
+
+    committed = api(f"git/commits/{sha}")["committer"]["date"]
+    when = datetime.datetime.fromisoformat(committed.replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
+    if when.strftime("%Y-%m-%d") != f"{year}-{month}-{day}":
+        raise SystemExit(f"commit {sha} was committed {committed}, not on {tag}'s date")
+    print(f"commit {sha}: matches the tag's hash and date", flush=True)
+
+    branch = api()["default_branch"]
+    status = api(f"compare/{sha}...{branch}")["status"]
+    if status not in ("ahead", "identical"):
+        raise SystemExit(f"commit {sha} ({tag}) is not on {branch} (compare: {status})")
+    print(f"commit {sha}: on {branch}", flush=True)
+    return sha
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--spec", default=os.path.join(HERE, "reims-vgpu.spec"))
+    args = parser.parse_args()
+
+    with open(args.spec) as f:
+        spec = f.read()
+    current = spec_field(spec, r"^%global upstream_version (\S+)$", "%global upstream_version")
+    current_date, _ = parse_version(current)
+
+    release = api("releases/latest")
+    latest = release["tag_name"]
+    latest_date, _ = parse_version(latest)
+    print(f"spec: {current}  latest release: {latest}")
+
+    if latest == current:
+        return 0
+    if latest_date < current_date:
+        print(f"latest release {latest} is older than the spec's {current}: nothing to do")
+        return 0
+    if latest_date == current_date:
+        # The RPM Version is the date: a second release on one date has no
+        # version that sorts after the first.
+        raise SystemExit(f"latest release {latest} has the same date as the spec's {current}")
+
+    commit = verify_release(release)
+    version = ".".join(latest_date)
+
+    spec = re.sub(r"^(Version:\s+)\S+$", rf"\g<1>{version}", spec, count=1, flags=re.M)
+    spec = re.sub(r"^(Release:\s+)\S+$", r"\g<1>1", spec, count=1, flags=re.M)
+    spec = set_global(spec, "commit", commit)
+    spec = set_global(spec, "upstream_version", latest)
+
+    date = datetime.datetime.now(datetime.timezone.utc).strftime("%a %b %d %Y")
+    entry = (f"* {date} {CHANGELOG_AUTHOR} - {version}-1\n- Update to {latest}\n"
+             f"- Release notes: https://github.com/{REPO}/releases/tag/{latest}\n")
+    spec = spec.replace("%changelog\n", f"%changelog\n{entry}\n", 1)
+
+    with open(args.spec, "w") as f:
+        f.write(spec)
+    print(f"spec updated to {latest} ({version})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -9,12 +9,13 @@ RPMs, then publishes them on GitHub Pages at <https://vintoware.github.io/vintow
 | `clankerwatch` | [clankerwatch](https://github.com/nicholas-fedor/clankerwatch), Claude Code usage in the KDE Plasma panel (built from source) | automatic, from upstream's latest GitHub release |
 | `grayjay-link` | [grayjay-link](https://github.com/vintoware/grayjay-link), open links in Grayjay Desktop from the KDE Plasma panel and Firefox | triggered by grayjay-link's release workflow; also from its latest GitHub release |
 | `xcodegen` | [XcodeGen](https://github.com/yonaskolb/XcodeGen), generate Xcode projects from a `project.yml` spec (built from source) | automatic, from upstream's latest GitHub release |
+| `reims-vgpu` | [reims-vgpu](https://github.com/steelbrain/reims-vgpu), a virtual GPU for macOS VMs on QEMU, with `reims-ctl` (built from source) | automatic, from upstream's latest (weekly) GitHub release |
 
 ## Install
 
 ```sh
 sudo dnf config-manager addrepo --from-repofile=https://vintoware.github.io/vintoware-rpm/vintoware.repo
-sudo dnf install superwhisper   # and/or clankerwatch, grayjay-link, xcodegen
+sudo dnf install superwhisper   # and/or clankerwatch, grayjay-link, xcodegen, reims-vgpu
 ```
 
 Packages and repository metadata are GPG-signed (`gpgcheck=1`, `repo_gpgcheck=1`), and
@@ -130,6 +131,40 @@ only the packaging, under the MIT license below.
   git revisions pinned in upstream's `Package.resolved` (`--force-resolved-versions`).
 - `%check` generates an iOS project from a minimal spec, with the source tree's presets
   moved aside, so a build only passes if the installed presets are found and applied.
+
+## reims-vgpu notes
+
+- Built from source the way upstream's own Arch Linux package for Reims OS builds it:
+  `scripts/install-ctl.sh` builds `reims-ctl`, `reims-restore`, `reims-util` (x86_64 only)
+  and upstream's QEMU fork with the reims-vgpu device, with the nightly Rust toolchain
+  upstream pins, and `.github/release.sh` lays them out as the release archive's tree in
+  `/usr/lib64/reims-vgpu`. `/usr/bin/reims-ctl` and the others link into it, and
+  `reims-ctl` runs the QEMU beside it. Upstream's prebuilt Linux archives are built on
+  Ubuntu and need its `libbz2.so.1.0`, so they don't run on Fedora as shipped.
+- `reims-ctl update` doesn't build anything: the tree's `packaged.toml` makes it point to
+  `sudo dnf upgrade reims-vgpu` instead. A running VM keeps its QEMU until it stops.
+- x86_64 runs x86-64 macOS VMs on KVM and arm64 VMs emulated; aarch64 runs arm64 VMs on
+  KVM. `reims-ctl` downloads macOS from Apple, and Ambrosia (the arm64 firmware) at the
+  version and SHA-256 it pins, as VMs need them.
+- The package loads the `udmabuf` module at boot (`/usr/lib/modules-load.d/reims-vgpu.conf`;
+  run `sudo modprobe udmabuf` once after installing). To use it over SSH, join the `kvm`
+  group (`sudo usermod -aG kvm $USER`). The package leaves out the host settings that
+  `install-ctl.sh` asks about: the udev rule that gives every USB device to the `kvm`
+  group for passthrough, `vm.max_map_count` for NVIDIA GPUs, and MGLRU's `min_ttl_ms`.
+  `reims-ctl doctor` checks them and says what to change.
+- Only the latest release is packaged, never the daily nightly pre-releases. The RPM
+  version is the release's date (`2026-12-07.abc5591` becomes `2026.12.07`).
+- Upstream signs neither commits nor release files, so there's nothing to verify
+  cryptographically. `update` requires upstream's release workflow
+  (`github-actions[bot]`) to have published the release, not as a pre-release. The tag
+  must resolve to a commit whose hash and UTC committer date match the tag's name, and
+  that commit must be on upstream's default branch. The spec pins the full commit hash.
+  The build fetches exactly that commit, and the submodule commit and dependency
+  revisions it pins (`Cargo.lock`, QEMU's wraps, `rust-toolchain.toml`).
+- The build runs upstream's own check of the release tree. `%check` also requires that
+  each QEMU has the `reims-graphics-pci` device, that `reims-ctl doctor` finds the
+  packaged QEMU through the `/usr/bin` link, and that `reims-ctl update` refuses with the
+  `dnf` command.
 
 ## Maintenance
 
