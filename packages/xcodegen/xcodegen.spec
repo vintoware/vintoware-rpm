@@ -4,8 +4,8 @@
 # archive's SHA-256, which %%prep checks again. The upstream values below are
 # rewritten by ./update -- edit by hand only for packaging fixes (and bump
 # Release when you do).
-%global commit 45ad520d50c26f42b0f4e823e8dd5e18e3ae27c9
-%global src_sha256 abe5a9d0a79b4a3fd42281a485cf76704e69a78229b2873e557f55782641b1d7
+%global commit 9a5e725b6f576216344d5d8f90e3ecab26672501
+%global src_sha256 83c2006bcde81d3517c6035b9b6b364eac7bcf28c8c49f217af57f161df103eb
 
 # Swift has no stable ABI on Linux, and Fedora's swift-lang-runtime installs
 # its libraries in %%{_libdir} with unversioned sonames, so a later swift-lang
@@ -24,7 +24,7 @@
 %global toolchain clang
 
 Name:           xcodegen
-Version:        2.49.0
+Version:        2.49.1
 Release:        1
 Summary:        Generate Xcode projects from a YAML or JSON project spec
 # XcodeGen is MIT. Statically linked: AEXML, JSONUtilities, Rainbow, SwiftCLI,
@@ -160,6 +160,10 @@ rm -rf "$work"
 %{_datadir}/xcodegen
 
 %changelog
+* Fri Dec 11 2026 vintoware-rpm bot <noreply@github.com> - 2.49.1-1
+- Update to 2.49.1
+- Release notes: https://github.com/yonaskolb/XcodeGen/releases/tag/2.49.1
+
 * Thu Nov 26 2026 vintoware-rpm bot <noreply@github.com> - 2.49.0-1
 - Update to 2.49.0
 - Release notes: https://github.com/yonaskolb/XcodeGen/releases/tag/2.49.0
