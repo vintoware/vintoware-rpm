@@ -158,6 +158,12 @@ REIMS_INSTALL_SKIP_HOST_CHECKS=1 \
   src/scripts/install-ctl.sh --yes
 src/.github/release.sh package %{platform} %{upstream_version} "$PWD/stage" "$PWD/out" >/dev/null
 # The release workflow's own check of the archive, unpacked with no install.
+# Its GLIBC_FLOOR is the glibc of Debian 13, where upstream builds its
+# archives; these binaries are built against this system's glibc, which rpm's
+# libc.so.6(GLIBC_*) requirements then name, so the floor is this glibc.
+glibc=$(getconf GNU_LIBC_VERSION)
+sed -i "s/^GLIBC_FLOOR=.*/GLIBC_FLOOR=${glibc#glibc }/" src/.github/release.sh
+grep -qxF "GLIBC_FLOOR=${glibc#glibc }" src/.github/release.sh
 RUNNER_TEMP=$PWD src/.github/release.sh check \
   "$PWD/out/reims-vgpu-%{upstream_version}-%{platform}.tar.gz" %{platform} %{upstream_version}
 rm -f out/*.tar.gz
