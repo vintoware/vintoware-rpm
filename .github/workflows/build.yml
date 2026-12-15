@@ -75,6 +75,9 @@ jobs:
           if ! git diff --quiet; then
             message=$(for spec in $(git diff --name-only -- 'packages/*/*.spec'); do
               rpmspec -q --srpm --qf 'Update %{name} to %{version}\n' "$spec"
+            done
+            for mirror in $(git diff --name-only -- 'packages/*/mirror.json'); do
+              python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); print("Update", m["name"], "to", m["version"])' "$mirror"
             done)
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -106,13 +109,20 @@ jobs:
       PKG: ${{ matrix.package }}
     steps:
       - name: Install tools
-        run: dnf install -y --setopt=install_weak_deps=False git-core rpm-build rpmdevtools rpm-sign gnupg2 dnf5-plugins
+        run: dnf install -y --setopt=install_weak_deps=False git-core python3 rpm-build rpmdevtools rpm-sign gnupg2 dnf5-plugins
 
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.ref }}
 
+      # A mirrored package (packages/<name>/mirror.json): upstream's RPMs,
+      # checked against the SHA-256 its update hook pinned, then signed below.
+      - name: Download upstream RPMs
+        if: matrix.mirror
+        run: scripts/mirror.py "packages/$PKG/mirror.json" out
+
       - name: Build
+        if: ${{ !matrix.mirror }}
         run: |
           spec="packages/$PKG/$PKG.spec"
           dnf builddep -y "$spec"
@@ -135,6 +145,8 @@ jobs:
           name: rpm-${{ matrix.package }}-${{ matrix.arch }}
           path: out/*/*.rpm
           if-no-files-found: error
+          # RPM payloads are compressed already.
+          compression-level: 0
 
   publish:
     needs: [check, build]
@@ -150,7 +162,7 @@ jobs:
       REF: ${{ needs.check.outputs.ref }}
     steps:
       - name: Install tools
-        run: dnf install -y --setopt=install_weak_deps=False git-core gh jq rpm createrepo_c gnupg2 tar gzip
+        run: dnf install -y --setopt=install_weak_deps=False git-core gh jq rpm python3 python3-createrepo_c gnupg2 tar gzip
 
       - uses: actions/checkout@v4
         with:
@@ -170,6 +182,9 @@ jobs:
             tag="$name/$evr"
             files=$(find new -path "new/rpm-$package-*" -name '*.rpm' | sort)
             notes=$(rpm -qp --changelog $(echo "$files" | head -n 1) | awk 'NR > 1 && /^\*/ { exit } { print }')
+            if [ -f "packages/$package/mirror.json" ]; then
+              notes="$notes"$'\n\n'"Upstream's RPMs, re-signed: $(jq -r .upstream "packages/$package/mirror.json")"
+            fi
             if gh release view "$tag" >/dev/null 2>&1; then
               gh release delete "$tag" --cleanup-tag --yes
             fi
@@ -182,8 +197,7 @@ jobs:
           GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
         run: |
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          scripts/collect-rpms.sh rpms 3
-          scripts/build-site.sh site rpms "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          scripts/build-site.sh site "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
 
       - uses: actions/upload-pages-artifact@v3
         with:

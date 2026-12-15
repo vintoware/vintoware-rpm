@@ -2,7 +2,10 @@
 """Decide which packages need building.
 
 For every packages/<dir>/<dir>.spec, asks rpmspec for its name, EVR and
-architectures. A package needs a build when no release tag `<name>/<evr>`
+architectures; for every packages/<dir>/mirror.json (upstream's RPMs,
+redistributed: see scripts/mirror.py), reads its name and version-release,
+and plans one job on any runner that downloads all of them (`"mirror": true`,
+arch `all`). A package needs a build when no release tag `<name>/<evr>`
 exists yet (pass existing tags on stdin, one per line, e.g. from
 `git ls-remote --tags origin`). Prints a GitHub Actions matrix as JSON:
 
@@ -41,6 +44,21 @@ def main():
             tags.add(ref)
 
     include = []
+    for mirror in sorted(glob.glob(os.path.join(args.root, "packages", "*", "mirror.json"))):
+        package = os.path.basename(os.path.dirname(mirror))
+        if os.path.exists(os.path.join(os.path.dirname(mirror), f"{package}.spec")):
+            raise SystemExit(f"packages/{package} has both a spec and a mirror.json")
+        with open(mirror) as f:
+            data = json.load(f)
+        name, evr = data["name"], f"{data['version']}-{data['release']}"
+        tag = f"{name}/{evr}"
+        if tag in tags and package not in args.force:
+            print(f"{tag}: already released", file=sys.stderr)
+            continue
+        print(f"{tag}: mirror {len(data['rpms'])} RPMs", file=sys.stderr)
+        include.append({"package": package, "name": name, "evr": evr, "arch": "all",
+                        "runner": RUNNERS["x86_64"], "mirror": True})
+
     for spec in sorted(glob.glob(os.path.join(args.root, "packages", "*", "*.spec"))):
         package = os.path.basename(os.path.dirname(spec))
         if os.path.basename(spec) != f"{package}.spec":

@@ -1,7 +1,8 @@
 # vintoware-rpm
 
 A personal dnf repository for Fedora (x86_64 and aarch64). GitHub Actions builds signed
-RPMs, then publishes them on GitHub Pages at <https://vintoware.github.io/vintoware-rpm/>.
+RPMs into GitHub releases, and publishes the repository metadata on GitHub Pages at
+<https://vintoware.github.io/vintoware-rpm/>.
 
 | Package | Upstream | Updates |
 |---|---|---|
@@ -10,12 +11,13 @@ RPMs, then publishes them on GitHub Pages at <https://vintoware.github.io/vintow
 | `grayjay-link` | [grayjay-link](https://github.com/vintoware/grayjay-link), open links in Grayjay Desktop from the KDE Plasma panel and Firefox | triggered by grayjay-link's release workflow; also from its latest GitHub release |
 | `xcodegen` | [XcodeGen](https://github.com/yonaskolb/XcodeGen), generate Xcode projects from a `project.yml` spec (built from source) | automatic, from upstream's latest GitHub release |
 | `reims-vgpu` | [reims-vgpu](https://github.com/steelbrain/reims-vgpu), a virtual GPU for macOS VMs on QEMU, with `reims-ctl` (built from source) | automatic, from upstream's latest (weekly) GitHub release |
+| `ika-base`, `ika-lineageos` | [Ika](https://github.com/DesktopECHO/ika), an Android (LineageOS) emulator in a Cuttlefish VM (upstream's own RPMs, re-signed) | automatic, from upstream's latest GitHub release |
 
 ## Install
 
 ```sh
 sudo dnf config-manager addrepo --from-repofile=https://vintoware.github.io/vintoware-rpm/vintoware.repo
-sudo dnf install superwhisper   # and/or clankerwatch, grayjay-link, xcodegen, reims-vgpu
+sudo dnf install superwhisper   # and/or clankerwatch, grayjay-link, xcodegen, reims-vgpu, ika-base ika-lineageos
 ```
 
 Packages and repository metadata are GPG-signed (`gpgcheck=1`, `repo_gpgcheck=1`), and
@@ -26,17 +28,22 @@ versions.
 
 `.github/workflows/build.yml` runs every 3 hours, on every push to `main`, and on demand:
 
-1. **check**: runs every `packages/<name>/update` hook. A hook bumps its spec when
-   upstream has a newer version. If a hook changes anything, the job commits the change.
-   `scripts/plan.py` then lists each package whose `<name>/<version>-<release>` has no
-   GitHub release yet.
+1. **check**: runs every `packages/<name>/update` hook. A hook bumps its spec (or
+   `mirror.json`) when upstream has a newer version. If a hook changes anything, the job
+   commits the change. `scripts/plan.py` then lists each package whose
+   `<name>/<version>-<release>` has no GitHub release yet.
 2. **build**: one job per package and architecture, in a `fedora:latest` container on
    native x86_64 and arm64 runners: `dnf builddep`, `spectool -g`, `rpmbuild -bb`,
-   `rpmsign`.
-3. **publish**: creates a GitHub release `<name>/<evr>` holding the RPMs. Then it
-   collects the newest 3 releases of every package (older versions stay available for
-   `dnf downgrade`), runs `createrepo_c`, signs `repomd.xml`, and deploys the site to
-   GitHub Pages.
+   `rpmsign`. A mirrored package gets one job, which downloads upstream's RPMs
+   (`scripts/mirror.py`) instead of building, then signs them the same way.
+3. **publish**: creates a GitHub release `<name>/<evr>` holding the RPMs. Then
+   `scripts/repodata.py` indexes the newest 3 releases of every package (older versions
+   stay available for `dnf downgrade`). The metadata points each package at its file in
+   the GitHub release, so dnf downloads RPMs from there, and the site holds only the
+   metadata, the signed `repomd.xml` and the key. That keeps it under GitHub Pages' 1 GB
+   limit whatever the RPMs weigh. `repodata.py` reads only each RPM's header (an HTTP
+   range request) and takes its SHA-256 from GitHub's digest of the asset, so publishing
+   never downloads whole RPMs.
 
 Manual runs (**Actions → Update, build and publish → Run workflow**) accept `force`, a
 package directory to rebuild even though its version is already released, and
@@ -49,8 +56,11 @@ Create `packages/<name>/` containing:
 - `<name>.spec`. It can use remote `SourceN:` URLs, which are fetched with `spectool`.
   Local sources sit next to the spec. Builds run on x86_64 and aarch64 unless the spec
   sets `ExclusiveArch`. `BuildArch: noarch` builds once and is published for both architectures.
-- optionally, an executable `update` that rewrites the spec when upstream has a new
-  version. It must exit non-zero if it can't verify what it downloaded. See
+- or, to redistribute RPMs built upstream instead, `mirror.json` listing each RPM's URL,
+  size and SHA-256, and the release's name and version-release (the format is in
+  `scripts/mirror.py`; see `packages/ika`). The RPMs are re-signed, not changed.
+- optionally, an executable `update` that rewrites the spec (or `mirror.json`) when
+  upstream has a new version. It must exit non-zero if it can't verify what it downloaded. See
   `packages/superwhisper/update`. The check job has `minisign` and `cosign` available,
   and `GITHUB_TOKEN` set for GitHub API calls.
 
@@ -165,6 +175,29 @@ only the packaging, under the MIT license below.
   each QEMU has the `reims-graphics-pci` device, that `reims-ctl doctor` finds the
   packaged QEMU through the `/usr/bin` link, and that `reims-ctl update` refuses with the
   `dnf` command.
+
+## ika notes
+
+- Mirrored, not built: building Ika's LineageOS ROM needs 300 GB of disk and hours, far
+  beyond a GitHub runner. The repository carries upstream's own Fedora RPMs, `ika-base`
+  (the `ika` launcher, Cuttlefish's host tools, the console and the host setup) and
+  `ika-lineageos` (the Android disk image, about 1.5 GB), re-signed with the repository's
+  key. Install both: `sudo dnf install ika-base ika-lineageos`.
+- **Reboot after the first install**, as upstream says: `ika-base` adds you to the `kvm`,
+  `cvdnetwork`, `render` and `video` groups and sets up devices, limits and kernel
+  modules that take effect at the next boot. Updates need no reboot. Then start Ika with
+  **Ika Console** from the app menu, or `ika start`. See upstream's
+  [Using Ika](https://github.com/DesktopECHO/ika/blob/main/USAGE.md).
+- Upstream builds the RPMs on Fedora 44 and supports Fedora 44 and 45. They need Mesa 26.1
+  or newer.
+- Upstream signs neither commits nor release files and publishes no checksums. `update`
+  requires the latest release to be published (not a pre-release) by the repository's
+  owner, who must also have uploaded each RPM, and GitHub to report each RPM's SHA-256.
+  It reads each RPM's header to check that it holds the package, version and
+  architecture its file name says, all four at the release's version. Then it pins each
+  RPM's URL, size and SHA-256 in `mirror.json`. The build checks the size, the SHA-256
+  and rpm's own digests again before signing. If upstream replaces an RPM in a release,
+  the hook fails rather than publish different contents under the same version.
 
 ## Maintenance
 

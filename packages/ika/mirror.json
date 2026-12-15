@@ -1,0 +1,36 @@
+{
+  "name": "ika",
+  "version": "261116",
+  "release": "1",
+  "upstream": "https://github.com/DesktopECHO/ika/releases/tag/261116",
+  "rpms": [
+    {
+      "file": "ika-base-261116-1.x86_64.rpm",
+      "arch": "x86_64",
+      "url": "https://github.com/DesktopECHO/ika/releases/download/261116/ika-base-261116-1.x86_64.rpm",
+      "size": 193424391,
+      "sha256": "edb592a959b70380556ccf94885fa7fe586459adb1ff5c5323990cadbd4bb325"
+    },
+    {
+      "file": "ika-base-261116-1.aarch64.rpm",
+      "arch": "aarch64",
+      "url": "https://github.com/DesktopECHO/ika/releases/download/261116/ika-base-261116-1.aarch64.rpm",
+      "size": 182911410,
+      "sha256": "c3d6cfe27ce3e65b4a78f88e36d1328ecdd145eceb249e20d64a8996444898dd"
+    },
+    {
+      "file": "ika-lineageos-261116-1.x86_64.rpm",
+      "arch": "x86_64",
+      "url": "https://github.com/DesktopECHO/ika/releases/download/261116/ika-lineageos-261116-1.x86_64.rpm",
+      "size": 1578942996,
+      "sha256": "900fa43ec5bee51932d5772f2342d15822780cb19210affc3cb9bd7fe29fbe4d"
+    },
+    {
+      "file": "ika-lineageos-261116-1.aarch64.rpm",
+      "arch": "aarch64",
+      "url": "https://github.com/DesktopECHO/ika/releases/download/261116/ika-lineageos-261116-1.aarch64.rpm",
+      "size": 1553458622,
+      "sha256": "89f979445a7fceb87d6e69af204f52af6797487ef6c7aee058430a221a0d0a08"
+    }
+  ]
+}

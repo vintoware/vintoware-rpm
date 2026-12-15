@@ -1,37 +1,26 @@
 #!/usr/bin/env bash
 # Assemble the dnf repository published on GitHub Pages.
 #
-#   build-site.sh <site-dir> <rpm-dir> <base-url>
+#   build-site.sh <site-dir> <base-url>
 #
-# <rpm-dir> holds the RPMs to publish (any layout); they are sorted into
-# <site-dir>/<arch>/, indexed with createrepo_c, and repomd.xml is signed with
-# the key whose fingerprint is in $GPG_FINGERPRINT (already imported).
+# The site holds metadata only: scripts/repodata.py indexes the RPMs of the
+# newest 3 releases of every package into <site-dir>/<arch>/repodata, with
+# each package's location set to its GitHub release download URL, so dnf
+# downloads the RPMs from the releases. repomd.xml is signed with the key
+# whose fingerprint is in $GPG_FINGERPRINT (already imported). Needs GH_REPO.
 set -euo pipefail
 
-site=$1 rpms=$2 base_url=${3%/}
+site=$1 base_url=${2%/}
 : "${GPG_FINGERPRINT:?GPG_FINGERPRINT must be set}"
+here=$(dirname "$(readlink -f "$0")")
 
 rm -rf "$site"
 mkdir -p "$site"
-shopt -s nullglob globstar
-found=0
-for rpm in "$rpms"/**/*.rpm; do
-  arch=$(rpm -qp --qf '%{ARCH}' "$rpm" 2>/dev/null)
-  case "$arch" in
-    x86_64|aarch64) arches=("$arch") ;;
-    noarch) arches=(x86_64 aarch64) ;;   # built once, served to both architectures
-    *) echo "skipping $rpm ($arch)" >&2; continue ;;
-  esac
-  for a in "${arches[@]}"; do
-    mkdir -p "$site/$a"
-    cp "$rpm" "$site/$a/"
-  done
-  found=$((found + 1))
-done
-((found)) || { echo "no RPMs found in $rpms" >&2; exit 1; }
+listing=$(mktemp)
+trap 'rm -f "$listing"' EXIT
+python3 "$here/repodata.py" "$site" --keep 3 --list "$listing"
 
 for dir in "$site"/*/; do
-  createrepo_c --quiet --general-compress-type=zstd "$dir"
   gpg --batch --yes --local-user "$GPG_FINGERPRINT" --detach-sign --armor "$dir/repodata/repomd.xml"
 done
 
@@ -54,11 +43,10 @@ EOF
   echo '<pre>sudo dnf config-manager addrepo --from-repofile='"$base_url"'/vintoware.repo'
   echo 'sudo dnf install &lt;package&gt;</pre>'
   echo '<ul>'
-  for rpm in "$site"/*/*.rpm; do
-    rel=${rpm#"$site"/}
-    echo "<li><a href=\"$rel\">$rel</a></li>"
-  done
+  while read -r rel url; do
+    echo "<li><a href=\"$url\">$rel</a></li>"
+  done < "$listing"
   echo '</ul>'
 } > "$site/index.html"
 touch "$site/.nojekyll"
-echo "site ready: $found RPMs"
+echo "site ready: $(wc -l < "$listing") RPMs"

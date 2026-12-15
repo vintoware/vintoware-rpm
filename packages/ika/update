@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Point mirror.json at upstream's latest ika release.
+
+Package update hook: run from any directory; paths default to this package's
+directory. The repository workflow runs every packages/*/update.
+
+ika is mirrored, not built: building its LineageOS ROM takes 300 GB of disk
+and hours, so the repository redistributes upstream's own Fedora RPMs,
+ika-base and ika-lineageos for x86_64 and aarch64, re-signed with the
+repository's key (see scripts/mirror.py). Upstream signs neither its commits
+nor its release files and publishes no checksums. When the latest release's
+version is newer than mirror.json's, this hook requires:
+
+- the release to be published (not a draft or a pre-release) by the
+  repository's owner (DesktopECHO), who must also have uploaded each RPM;
+- its tag to be a version (YYMMDD), with each of the four RPMs present
+  exactly once;
+- GitHub to report each RPM's SHA-256 (the digest GitHub computed on upload);
+- each RPM's header (read without the payload) to name the package, version,
+  release and architecture its file name does, all four at one version-release
+  whose version is the tag.
+
+and only then rewrites mirror.json with each RPM's URL, size and SHA-256.
+The build downloads the RPMs and checks both again, so an RPM replaced
+upstream after this hook ran fails the build instead of being shipped.
+
+A release at mirror.json's version whose RPMs changed is an error: the same
+version-release can't be published twice.
+
+Uses $GITHUB_TOKEN / $GH_TOKEN for the API when set. Exits non-zero on any
+check failure, leaving mirror.json untouched.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
+from rpmheader import header_only  # noqa: E402
+
+REPO = "DesktopECHO/ika"
+OWNER = "DesktopECHO"
+API = f"https://api.github.com/repos/{REPO}"
+USER_AGENT = "vintoware-rpm-update-check"
+PACKAGES = ("ika-base", "ika-lineageos")
+ARCHES = ("x86_64", "aarch64")
+MAX_ASSET = 2 << 30  # GitHub's limit for a release asset
+
+
+def api(path=""):
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(f"{API}/{path}".rstrip("/"), headers=headers)
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return json.loads(response.read())
+
+
+def evr_key(version, release):
+    if not re.fullmatch(r"\d+", version) or not re.fullmatch(r"\d+(\.fc\d+)?", release):
+        raise SystemExit(f"unexpected version-release: {version}-{release}")
+    return int(version), int(release.split(".")[0])
+
+
+def query(path, tag):
+    out = subprocess.run(["rpm", "-qp", "--nosignature", "--nodigest", "--qf", tag, path],
+                         check=True, capture_output=True, text=True).stdout
+    return out
+
+
+def verify_release(release):
+    tag = release["tag_name"]
+    if release.get("draft") or release.get("prerelease"):
+        raise SystemExit(f"release {tag} is a draft or a pre-release")
+    author = (release.get("author") or {}).get("login")
+    if author != OWNER:
+        raise SystemExit(f"release {tag} was published by {author!r}, not {OWNER}")
+    print(f"release {tag}: published by {author}", flush=True)
+
+    rpms, evrs = [], set()
+    with tempfile.TemporaryDirectory() as workdir:
+        for package in PACKAGES:
+            for arch in ARCHES:
+                pattern = re.compile(rf"{re.escape(package)}-{re.escape(tag)}-\d+(\.fc\d+)?\.{arch}\.rpm")
+                matches = [a for a in release["assets"] if pattern.fullmatch(a["name"])]
+                if len(matches) != 1:
+                    raise SystemExit(f"release {tag}: {len(matches)} {package} RPMs for {arch}, not 1")
+                asset = matches[0]
+                name = asset["name"]
+                uploader = (asset.get("uploader") or {}).get("login")
+                if uploader != OWNER:
+                    raise SystemExit(f"{name}: uploaded by {uploader!r}, not {OWNER}")
+                if asset.get("state") != "uploaded" or not 0 < asset["size"] <= MAX_ASSET:
+                    raise SystemExit(f"{name}: state {asset.get('state')}, {asset['size']} bytes")
+                digest = asset.get("digest") or ""
+                if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                    raise SystemExit(f"{name}: GitHub reports no SHA-256 ({digest!r})")
+
+                path = os.path.join(workdir, name)
+                with open(path, "wb") as f:
+                    f.write(header_only(asset["browser_download_url"], asset["size"], USER_AGENT))
+                nvra = query(path, "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}")
+                if f"{nvra}.rpm" != name:
+                    raise SystemExit(f"{name}: its header names {nvra}")
+                version, rel = query(path, "%{VERSION} %{RELEASE}").split()
+                if version != tag:
+                    raise SystemExit(f"{name}: version {version}, not the tag {tag}")
+                evrs.add((version, rel))
+                print(f"{name}: {nvra}, {asset['size']} bytes, {digest}", flush=True)
+                rpms.append({"file": name, "arch": arch, "url": asset["browser_download_url"],
+                             "size": asset["size"], "sha256": digest.removeprefix("sha256:")})
+    if len(evrs) != 1:
+        raise SystemExit(f"release {tag}: RPMs at different versions: {sorted(evrs)}")
+    version, rel = evrs.pop()
+    return version, rel, rpms
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mirror", default=os.path.join(HERE, "mirror.json"))
+    args = parser.parse_args()
+
+    current = None
+    if os.path.exists(args.mirror):
+        with open(args.mirror) as f:
+            current = json.load(f)
+
+    release = api("releases/latest")
+    tag = release["tag_name"]
+    if not re.fullmatch(r"\d{6}", tag):
+        raise SystemExit(f"unexpected release tag: {tag!r}")
+    have = f"{current['version']}-{current['release']}" if current else "none"
+    print(f"mirror.json: {have}  latest release: {tag}")
+
+    if current and int(tag) < int(current["version"]):
+        print(f"latest release {tag} is older than mirror.json's {have}: nothing to do")
+        return 0
+    if current and tag == current["version"]:
+        # The mirrored release: unchanged if each mirrored RPM still has its digest.
+        digests = {a["name"]: (a.get("digest") or "").removeprefix("sha256:") for a in release["assets"]}
+        if all(digests.get(r["file"]) == r["sha256"] for r in current["rpms"]):
+            return 0
+        print(f"release {tag}'s RPMs changed upstream since they were mirrored", flush=True)
+
+    version, rel, rpms = verify_release(release)
+    if current and evr_key(version, rel) <= evr_key(current["version"], current["release"]):
+        # A version-release can't be published twice with different contents.
+        raise SystemExit(f"release {tag} holds {version}-{rel}, not newer than {have}")
+
+    mirror = {
+        "name": "ika",
+        "version": version,
+        "release": rel,
+        "upstream": release["html_url"],
+        "rpms": rpms,
+    }
+    with open(args.mirror, "w") as f:
+        json.dump(mirror, f, indent=2)
+        f.write("\n")
+    print(f"mirror.json updated to {version}-{rel}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
