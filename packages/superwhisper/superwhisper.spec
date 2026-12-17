@@ -2,11 +2,11 @@
 # The upstream values below are rewritten by scripts/check-update.py from
 # https://tux.superwhisper.com/stable.json -- edit by hand only for packaging fixes
 # (and bump Release when you do).
-%global sw_version 1.4.1
-%global url_x86_64 https://tux.superwhisper.com/x86_64/v1.4.1/superwhisper-omarchy-x86_64-1.4.1.tar.zst
-%global sha256_x86_64 4aa280392b97efc4f2eff2e7c91028c5a90197c87cd449b10cb576828b41cbfb
-%global url_aarch64 https://tux.superwhisper.com/aarch64/v1.4.1/superwhisper-omarchy-aarch64-1.4.1.tar.zst
-%global sha256_aarch64 e14e12a9a66cff2a7173dc3be8c0ee45250dd6139d252b32c32f94d1f4a917b4
+%global sw_version 1.5.0
+%global url_x86_64 https://tux.superwhisper.com/x86_64/v1.5.0/superwhisper-omarchy-x86_64-1.5.0.tar.zst
+%global sha256_x86_64 ae0258cf18fda34fb911e8a732963628377d9e4d2d9c288a62f8b75f6daff015
+%global url_aarch64 https://tux.superwhisper.com/aarch64/v1.5.0/superwhisper-omarchy-aarch64-1.5.0.tar.zst
+%global sha256_aarch64 30f6d8453495db10c254ae4ec349ec7ceeb1b824032cc01df48e6618b7ab6608
 
 %global appdir %{_libdir}/superwhisper
 %global gnome_uuid superwhisper@superwhisper.com
@@ -177,6 +177,10 @@ fi
 %{_datadir}/fcitx5/addon/superwhisper.conf
 
 %changelog
+* Thu Dec 17 2026 vintoware-rpm bot <noreply@github.com> - 1.5.0-1
+- Update to 1.5.0
+- Release notes: https://github.com/superultrainc/superwhisper-linux-releases/releases/tag/v1.5.0
+
 * Thu Dec 03 2026 vintoware-rpm bot <noreply@github.com> - 1.4.1-1
 - Update to 1.4.1
 - Release notes: https://github.com/superultrainc/superwhisper-linux-releases/releases/tag/v1.4.1
