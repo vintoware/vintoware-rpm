@@ -7,8 +7,8 @@
 # (non-pre-release) release, and %%prep checks out exactly that commit. The
 # upstream values below are rewritten by ./update -- edit by hand only for
 # packaging fixes (and bump Release when you do).
-%global commit 926083754f2818010fbcc32137a28ef0db3d1072
-%global upstream_version 2026-12-14.9260837
+%global commit 6f5b0c81a8ef8debab47c51e31020919720f5bc6
+%global upstream_version 2026-12-22.6f5b0c8
 
 %global appdir %{_libdir}/reims-vgpu
 %ifarch x86_64
@@ -33,7 +33,7 @@
 %global __brp_mangle_shebangs %{nil}
 
 Name:           reims-vgpu
-Version:        2026.12.14
+Version:        2026.12.22
 Release:        1
 Summary:        Virtual GPU for macOS VMs on QEMU, with reims-ctl to create and run them
 # reims-vgpu: GPL-2.0-or-later OR LGPL-3.0-or-later. QEMU (bundled fork, with
@@ -252,6 +252,10 @@ grep -qF 'sudo dnf upgrade reims-vgpu' update.txt
 %{_modulesloaddir}/reims-vgpu.conf
 
 %changelog
+* Tue Dec 22 2026 vintoware-rpm bot <noreply@github.com> - 2026.12.22-1
+- Update to 2026-12-22.6f5b0c8
+- Release notes: https://github.com/steelbrain/reims-vgpu/releases/tag/2026-12-22.6f5b0c8
+
 * Mon Dec 14 2026 vintoware-rpm bot <noreply@github.com> - 2026.12.14-1
 - Update to 2026-12-14.9260837
 - Release notes: https://github.com/steelbrain/reims-vgpu/releases/tag/2026-12-14.9260837
