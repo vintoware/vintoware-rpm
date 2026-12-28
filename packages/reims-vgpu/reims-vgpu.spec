@@ -34,7 +34,7 @@
 
 Name:           reims-vgpu
 Version:        2026.12.28
-Release:        1
+Release:        2
 Summary:        Virtual GPU for macOS VMs on QEMU, with reims-ctl to create and run them
 # reims-vgpu: GPL-2.0-or-later OR LGPL-3.0-or-later. QEMU (bundled fork, with
 # its firmware images): GPL-2.0-only and the licences in its COPYING/LICENSE.
@@ -106,6 +106,7 @@ BuildRequires:  tar
 BuildRequires:  gzip
 BuildRequires:  glibc-common
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  desktop-file-utils
 
 # The library opens Vulkan (and VA-API for the guest's video) at run time, so
 # rpm finds no dependency on them. vulkaninfo goes into `reims-ctl report`.
@@ -114,6 +115,18 @@ Requires:       vulkan-tools
 Recommends:     mesa-vulkan-drivers
 Recommends:     libva
 Recommends:     mesa-va-drivers
+Requires:       hicolor-icon-theme
+# reims-ctl-gui opens these as it runs (the archive's THIRD-PARTY.txt), so rpm
+# finds no dependency on them either; a desktop has its own. The portal shows
+# its file dialogs.
+Recommends:     libwayland-client
+Recommends:     libX11
+Recommends:     libX11-xcb
+Recommends:     libxcb
+Recommends:     libXcursor
+Recommends:     libXi
+Recommends:     libxkbcommon-x11
+Recommends:     xdg-desktop-portal
 
 %description
 reims-vgpu is a virtual GPU for macOS VMs. It gives x86-64 macOS guests on
@@ -123,8 +136,8 @@ added to the VM's boot image by reims-ctl, so nothing needs installing in the
 guest.
 
 This package holds reims-ctl, a tool that creates and runs macOS VMs (it
-downloads macOS from Apple), reims-util on x86-64, and the build of QEMU with
-reims-vgpu's device that they run.
+downloads macOS from Apple), reims-ctl-gui, its desktop app, reims-util on
+x86-64, and the build of QEMU with reims-vgpu's device that they run.
 
 %prep
 %setup -q -c -T
@@ -191,21 +204,39 @@ find %{buildroot}%{appdir} -type d -exec chmod 0755 {} + \
 # reims-ctl finds its QEMU beside its own binary's real path, so /usr/bin
 # holds links into the tree.
 install -d %{buildroot}%{_bindir}
-for b in reims-ctl reims-util; do
+for b in reims-ctl reims-ctl-gui reims-util; do
   if [ -e %{buildroot}%{appdir}/bin/$b ]; then
     ln -s ../%{_lib}/reims-vgpu/bin/$b %{buildroot}%{_bindir}/$b
   fi
 done
 
+# The app menu's entry for reims-ctl-gui, as reims-ctl writes it for installs
+# that are no system's package (crates/reims-ctl/src/app_entry.rs), and its icon.
+install -Dm 0644 src/crates/reims-vgpu-window/icon/reims-vgpu-256.png \
+  %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/reims-vgpu.png
+install -d %{buildroot}%{_datadir}/applications
+cat > %{buildroot}%{_datadir}/applications/reims-ctl-gui.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=reims-ctl
+Comment=Create and start macOS VMs
+Exec=%{_bindir}/reims-ctl-gui
+TryExec=%{_bindir}/reims-ctl-gui
+Icon=reims-vgpu
+Terminal=false
+Categories=System;
+StartupWMClass=reims-ctl-gui
+EOF
+
 # The hidden app entry install-ctl.sh writes for the VMs' windows (app ID
 # reims-vgpu), so GNOME remembers whether a window may take its shortcuts.
-install -d %{buildroot}%{_datadir}/applications
 cat > %{buildroot}%{_datadir}/applications/reims-vgpu.desktop <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=reims-vgpu
 Comment=The windows of reims-ctl's VMs
 Exec=%{_bindir}/reims-ctl
+Icon=reims-vgpu
 Terminal=true
 NoDisplay=true
 StartupWMClass=reims-vgpu
@@ -223,6 +254,8 @@ EOF
 %check
 app=%{buildroot}%{appdir}
 "$app/bin/reims-ctl" --version | grep -qF 'reims-ctl %{upstream_version} (%{commit})'
+"$app/bin/reims-ctl-gui" --version | grep -qxF 'reims-ctl-gui %{upstream_version}'
+desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 "$app/qemu/bin/%{qemu_system}" -device help | grep -qF '"reims-graphics-pci"'
 %ifarch x86_64
 "$app/bin/reims-util" --version
@@ -249,13 +282,19 @@ grep -qF 'sudo dnf upgrade reims-vgpu' update.txt
 %doc src/README.md src/docs/known-issues.md src/docs/qemu.md
 %{appdir}
 %{_bindir}/reims-ctl
+%{_bindir}/reims-ctl-gui
 %ifarch x86_64
 %{_bindir}/reims-util
 %endif
+%{_datadir}/applications/reims-ctl-gui.desktop
 %{_datadir}/applications/reims-vgpu.desktop
+%{_datadir}/icons/hicolor/256x256/apps/reims-vgpu.png
 %{_modulesloaddir}/reims-vgpu.conf
 
 %changelog
+* Mon Dec 28 2026 vintoware-rpm bot <noreply@github.com> - 2026.12.28-2
+- Add reims-ctl-gui, the desktop app, to the app menu and to /usr/bin
+
 * Mon Dec 28 2026 vintoware-rpm bot <noreply@github.com> - 2026.12.28-1
 - Update to 2026-12-28.5b25cbd
 - Release notes: https://github.com/steelbrain/reims-vgpu/releases/tag/2026-12-28.5b25cbd

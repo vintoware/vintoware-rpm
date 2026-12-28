@@ -151,6 +151,8 @@ only the packaging, under the MIT license below.
   `/usr/lib64/reims-vgpu`. `/usr/bin/reims-ctl` and the others link into it, and
   `reims-ctl` runs the QEMU beside it. Upstream's prebuilt Linux archives are built on
   Ubuntu and need its `libbz2.so.1.0`, so they don't run on Fedora as shipped.
+- `reims-ctl-gui`, the desktop app that creates and starts VMs, is in the app menu as
+  "reims-ctl".
 - `reims-ctl update` doesn't build anything: the tree's `packaged.toml` makes it point to
   `sudo dnf upgrade reims-vgpu` instead. A running VM keeps its QEMU until it stops.
 - x86_64 runs x86-64 macOS VMs on KVM and arm64 VMs emulated; aarch64 runs arm64 VMs on
