@@ -1,6 +1,6 @@
 # Built from upstream's source at the weekly release tag's commit, the way
 # upstream's own Arch Linux package (os/pkg/reims-vgpu/PKGBUILD) builds it:
-# scripts/install-ctl.sh builds reims-ctl, reims-restore, reims-util (x86_64)
+# scripts/install-ctl.sh builds reims-ctl, reims-ctl-gui, reims-util (x86_64)
 # and the QEMU fork with reims-vgpu's GPU device into a staging directory, and
 # .github/release.sh lays them out as the release archive's tree. Upstream signs
 # neither commits nor release files, so ./update pins the commit of the latest
@@ -38,7 +38,7 @@ Release:        1
 Summary:        Virtual GPU for macOS VMs on QEMU, with reims-ctl to create and run them
 # reims-vgpu: GPL-2.0-or-later OR LGPL-3.0-or-later. QEMU (bundled fork, with
 # its firmware images): GPL-2.0-only and the licences in its COPYING/LICENSE.
-# Rust crates statically linked into reims-ctl, reims-restore and reims-util:
+# Rust crates statically linked into reims-ctl, reims-ctl-gui and reims-util:
 # mostly MIT OR Apache-2.0.
 License:        (GPL-2.0-or-later OR LGPL-3.0-or-later) AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause-Patent AND MIT AND Apache-2.0
 URL:            https://github.com/steelbrain/reims-vgpu
@@ -123,8 +123,8 @@ added to the VM's boot image by reims-ctl, so nothing needs installing in the
 guest.
 
 This package holds reims-ctl, a tool that creates and runs macOS VMs (it
-downloads macOS from Apple), reims-restore for arm64 VMs, reims-util on
-x86-64, and the build of QEMU with reims-vgpu's device that they run.
+downloads macOS from Apple), reims-util on x86-64, and the build of QEMU with
+reims-vgpu's device that they run.
 
 %prep
 %setup -q -c -T
@@ -164,6 +164,12 @@ src/.github/release.sh package %{platform} %{upstream_version} "$PWD/stage" "$PW
 glibc=$(getconf GNU_LIBC_VERSION)
 sed -i "s/^GLIBC_FLOOR=.*/GLIBC_FLOOR=${glibc#glibc }/" src/.github/release.sh
 grep -qxF "GLIBC_FLOOR=${glibc#glibc }" src/.github/release.sh
+# Nor does its list of the libraries every distribution has under one name
+# (LINUX_LIBRARIES) apply: Fedora's QEMU build links more (libbz2.so.1,
+# libsasl2, lzo, libcacard), and rpm requires each by its soname. The check
+# still loads every program with every library and symbol bound (ldd -r).
+grep -qxF '    known_libraries "$root" || bad=1' src/.github/release.sh
+sed -i '/^    known_libraries "\$root" || bad=1$/d' src/.github/release.sh
 RUNNER_TEMP=$PWD src/.github/release.sh check \
   "$PWD/out/reims-vgpu-%{upstream_version}-%{platform}.tar.gz" %{platform} %{upstream_version}
 rm -f out/*.tar.gz
@@ -185,7 +191,7 @@ find %{buildroot}%{appdir} -type d -exec chmod 0755 {} + \
 # reims-ctl finds its QEMU beside its own binary's real path, so /usr/bin
 # holds links into the tree.
 install -d %{buildroot}%{_bindir}
-for b in reims-ctl reims-restore reims-util; do
+for b in reims-ctl reims-util; do
   if [ -e %{buildroot}%{appdir}/bin/$b ]; then
     ln -s ../%{_lib}/reims-vgpu/bin/$b %{buildroot}%{_bindir}/$b
   fi
@@ -217,7 +223,6 @@ EOF
 %check
 app=%{buildroot}%{appdir}
 "$app/bin/reims-ctl" --version | grep -qF 'reims-ctl %{upstream_version} (%{commit})'
-"$app/bin/reims-restore" --version | grep -qxF 'reims-restore %{upstream_version}'
 "$app/qemu/bin/%{qemu_system}" -device help | grep -qF '"reims-graphics-pci"'
 %ifarch x86_64
 "$app/bin/reims-util" --version
@@ -244,7 +249,6 @@ grep -qF 'sudo dnf upgrade reims-vgpu' update.txt
 %doc src/README.md src/docs/known-issues.md src/docs/qemu.md
 %{appdir}
 %{_bindir}/reims-ctl
-%{_bindir}/reims-restore
 %ifarch x86_64
 %{_bindir}/reims-util
 %endif

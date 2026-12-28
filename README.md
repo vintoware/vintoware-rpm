@@ -145,7 +145,7 @@ only the packaging, under the MIT license below.
 ## reims-vgpu notes
 
 - Built from source the way upstream's own Arch Linux package for Reims OS builds it:
-  `scripts/install-ctl.sh` builds `reims-ctl`, `reims-restore`, `reims-util` (x86_64 only)
+  `scripts/install-ctl.sh` builds `reims-ctl`, `reims-ctl-gui`, `reims-util` (x86_64 only)
   and upstream's QEMU fork with the reims-vgpu device, with the nightly Rust toolchain
   upstream pins, and `.github/release.sh` lays them out as the release archive's tree in
   `/usr/lib64/reims-vgpu`. `/usr/bin/reims-ctl` and the others link into it, and
