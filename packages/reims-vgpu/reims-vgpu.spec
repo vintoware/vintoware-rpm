@@ -34,7 +34,7 @@
 
 Name:           reims-vgpu
 Version:        2026.12.28
-Release:        2
+Release:        3
 Summary:        Virtual GPU for macOS VMs on QEMU, with reims-ctl to create and run them
 # reims-vgpu: GPL-2.0-or-later OR LGPL-3.0-or-later. QEMU (bundled fork, with
 # its firmware images): GPL-2.0-only and the licences in its COPYING/LICENSE.
@@ -48,6 +48,11 @@ ExclusiveArch:  x86_64 aarch64
 # submodule), the Rust toolchain rust-toolchain.toml pins, crates from
 # crates.io and the git dependencies Cargo.toml and Cargo.lock pin, and QEMU's
 # meson subprojects at the commits their wraps name. There are no Source files.
+
+# The desktop app froze on KWin at its first frame in which nothing changed.
+# Upstream has no fix as of 2026-12-28. Drop this once it does: %%prep fails
+# where the patch no longer applies.
+Patch0:         gui-wayland-empty-damage.patch
 
 # scripts/install-ctl.sh's list for Fedora (it checks each with
 # rpm -q --whatprovides and would try `sudo dnf install` for a missing one).
@@ -147,6 +152,12 @@ git -C src -c advice.detachedHead=false checkout -q FETCH_HEAD
 test "$(git -C src rev-parse HEAD)" = %{commit}
 # The version the binaries report is the commit's (release.sh version).
 test "$(src/.github/release.sh version)" = %{upstream_version}
+git -C src apply %{PATCH0}
+# reims-ctl and the library, which the patch leaves alone, are stamped with the
+# commit, and with -dirty where git sees a changed file.
+git -C src update-index --assume-unchanged \
+  crates/reims-ctl-gui/vendor/iced_tiny_skia/src/window/compositor.rs
+test -z "$(git -C src status --porcelain --untracked-files=no)"
 
 %build
 export HOME=$PWD/home CARGO_HOME=$PWD/cargo-home RUSTUP_HOME=$PWD/rustup-home
@@ -292,6 +303,9 @@ grep -qF 'sudo dnf upgrade reims-vgpu' update.txt
 %{_modulesloaddir}/reims-vgpu.conf
 
 %changelog
+* Mon Dec 28 2026 vintoware-rpm bot <noreply@github.com> - 2026.12.28-3
+- Fix reims-ctl-gui freezing on KDE Plasma's Wayland session
+
 * Mon Dec 28 2026 vintoware-rpm bot <noreply@github.com> - 2026.12.28-2
 - Add reims-ctl-gui, the desktop app, to the app menu and to /usr/bin
 

@@ -1,0 +1,37 @@
+reims-ctl-gui: name a pixel as changed where nothing did
+
+On Wayland the window tells the compositor what changed since the frame it
+shows. A frame drawn with no change named nothing. KWin takes in no buffer that
+has no damage, and where it reads shared memory through /dev/udmabuf, with no
+copy, it then holds the buffer of the frame before. softbuffer's buffer_mut
+waits for that one without end, and the window answers nothing.
+
+--- a/crates/reims-ctl-gui/vendor/iced_tiny_skia/src/window/compositor.rs
++++ b/crates/reims-ctl-gui/vendor/iced_tiny_skia/src/window/compositor.rs
+@@ -237,13 +237,25 @@
+ 
+     match changes {
+         Some(changes) => {
+-            let changes: Vec<_> = changes
++            let mut changes: Vec<_> = changes
+                 .into_iter()
+                 .filter_map(|region| {
+                     pixels(region * viewport.scale_factor(), physical_size)
+                 })
+                 .collect();
+ 
++            // KWin draws nothing for a buffer with no damage, and then keeps
++            // the one before it, for which the next `buffer_mut` waits without
++            // end. So a frame in which nothing changed names one pixel.
++            if changes.is_empty() {
++                changes.push(softbuffer::Rect {
++                    x: 0,
++                    y: 0,
++                    width: NonZeroU32::MIN,
++                    height: NonZeroU32::MIN,
++                });
++            }
++
+             buffer.present_with_damage(&changes)
+         }
+         None => buffer.present(),
