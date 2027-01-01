@@ -11,13 +11,14 @@ RPMs into GitHub releases, and publishes the repository metadata on GitHub Pages
 | `grayjay-link` | [grayjay-link](https://github.com/vintoware/grayjay-link), open links in Grayjay Desktop from the KDE Plasma panel and Firefox | triggered by grayjay-link's release workflow; also from its latest GitHub release |
 | `xcodegen` | [XcodeGen](https://github.com/yonaskolb/XcodeGen), generate Xcode projects from a `project.yml` spec (built from source) | automatic, from upstream's latest GitHub release |
 | `reims-vgpu` | [reims-vgpu](https://github.com/steelbrain/reims-vgpu), a virtual GPU for macOS VMs on QEMU, with `reims-ctl` (built from source) | automatic, from upstream's latest (weekly) GitHub release |
+| `unraid-usb-creator` | [Unraid USB Creator](https://github.com/vintoware/usb-creator-next), write Unraid OS to a USB drive (unofficial, built from source; from a fork of [Unraid's](https://github.com/unraid/usb-creator-next) that adds aarch64) | automatic, from the fork's latest GitHub release |
 | `ika-base`, `ika-lineageos` | [Ika](https://github.com/DesktopECHO/ika), an Android (LineageOS) emulator in a Cuttlefish VM (upstream's own RPMs, re-signed) | automatic, from upstream's latest GitHub release |
 
 ## Install
 
 ```sh
 sudo dnf config-manager addrepo --from-repofile=https://vintoware.github.io/vintoware-rpm/vintoware.repo
-sudo dnf install superwhisper   # and/or clankerwatch, grayjay-link, xcodegen, reims-vgpu, ika-base ika-lineageos
+sudo dnf install superwhisper   # and/or clankerwatch, grayjay-link, xcodegen, reims-vgpu, unraid-usb-creator, ika-base ika-lineageos
 ```
 
 Packages and repository metadata are GPG-signed (`gpgcheck=1`, `repo_gpgcheck=1`), and
@@ -177,6 +178,22 @@ only the packaging, under the MIT license below.
   each QEMU has the `reims-graphics-pci` device, that `reims-ctl doctor` finds the
   packaged QEMU through the `/usr/bin` link, and that `reims-ctl update` refuses with the
   `dnf` command.
+
+## unraid-usb-creator notes
+
+- Built from [vintoware/usb-creator-next](https://github.com/vintoware/usb-creator-next), a
+  fork of Unraid's [unraid/usb-creator-next](https://github.com/unraid/usb-creator-next),
+  against Fedora's Qt and libcurl. The other libraries are the project's own pinned copies,
+  linked statically.
+- Writing a drive needs root. The app restarts itself through `pkexec`, which the package's
+  polkit policy allows for `/usr/bin/unraid-usb-creator` after an administrator password.
+- The app's own update check is compiled out; updates arrive through dnf.
+- The fork's releases are tagged `v<Unraid's version>-vintoware.<n>`, for example
+  `v2.0.11.1-unraid.1-vintoware.1`, which becomes RPM version `2.0.11.1.unraid1.1`. The
+  `update` hook takes a release only if its commit is on the fork's `main`.
+- `%check` starts the built app on a virtual display and verifies its first two screens.
+- The **Legacy BIOS** script on the written drive, `make_bootable_linux`, runs an x86_64
+  program, so it needs an x86_64 computer. UEFI boot doesn't need it.
 
 ## ika notes
 
